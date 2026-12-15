@@ -206,7 +206,7 @@ public partial class ShellWindow : Window
             }
 
             var approved = await Popups.ShowUpdateAsync(update.Version.ToString(), Config.UpdateChecker.Current.ToString(),
-                Shorten(update.Notes, 900), UpdateAutoApprove);
+                Shorten(update.Notes, 900), UpdateDeadline(update.Version));
 
             // Approved (by OK or by time). Let anything in progress finish first, for at most 10 minutes more.
             var waitUntil = DateTime.UtcNow.AddMinutes(10);
@@ -235,6 +235,32 @@ public partial class ShellWindow : Window
             _updateTimer.Interval = next;
             _updateTimer.Start();
         }
+    }
+
+    // The 15 minutes run from when this version was first shown on this PC: closing and reopening the app does not
+    // start them again. Already past, it installs 30 seconds after the card shows.
+    private static DateTime UpdateDeadline(Version version)
+    {
+        var file = Config.AppPaths.Data("update-deadline");
+        try
+        {
+            var parts = System.IO.File.ReadAllText(file).Trim().Split('|');
+            if (parts.Length == 2 && parts[0] == version.ToString()
+                && DateTime.TryParse(parts[1], System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.RoundtripKind, out var saved))
+            {
+                var soonest = DateTime.UtcNow.AddSeconds(30);
+                return saved.ToUniversalTime() < soonest ? soonest : saved.ToUniversalTime();
+            }
+        }
+        catch (Exception)
+        {
+            // No note yet, or unreadable: start the 15 minutes now.
+        }
+
+        var deadline = DateTime.UtcNow + UpdateAutoApprove;
+        try { System.IO.File.WriteAllText(file, $"{version}|{deadline:O}"); } catch (Exception) { }
+        return deadline;
     }
 
     private static string Shorten(string text, int max) => text.Length <= max ? text : text[..max].TrimEnd() + "…";
@@ -376,6 +402,13 @@ public partial class ShellWindow : Window
 
     private async void ConfirmExit()
     {
+        // A required update is waiting: closing the app is taken as accepting it.
+        if (Popups.IsUpdateOpen)
+        {
+            Popups.ApproveUpdate();
+            return;
+        }
+
         if (_exitPromptOpen) return;
         _exitPromptOpen = true;
         try
@@ -394,6 +427,12 @@ public partial class ShellWindow : Window
 
     private void ExitApplication()
     {
+        if (Popups.IsUpdateOpen)
+        {
+            Popups.ApproveUpdate();
+            return;
+        }
+
         _allowExit = true;
         System.Windows.Application.Current.Shutdown();
     }

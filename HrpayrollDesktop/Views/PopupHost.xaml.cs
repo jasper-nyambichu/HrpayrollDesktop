@@ -643,23 +643,23 @@ public partial class PopupHost : UserControl
     public bool IsUpdateOpen => UpdateLayer.Visibility == Visibility.Visible;
 
     /// <summary>
-    /// Tells the person at the PC that a new version will be installed. It cannot be declined: they tick that they
-    /// accept it and press OK. Nobody doing so within <paramref name="autoApproveAfter"/> approves it automatically.
-    /// The task completes true when OK was pressed, false when the time ran out.
+    /// Tells the person at the PC that a new version will be installed. It cannot be declined: there is no close,
+    /// cancel or Escape. They tick that they accept it and press OK; at <paramref name="deadlineUtc"/> it is approved
+    /// automatically. The task completes true when OK was pressed, false when approved by time or by closing the app.
     /// </summary>
-    public Task<bool> ShowUpdateAsync(string version, string currentVersion, string notes, TimeSpan autoApproveAfter)
+    public Task<bool> ShowUpdateAsync(string version, string currentVersion, string notes, DateTime deadlineUtc)
     {
         if (_updateAnswer is { Task.IsCompleted: false } open) return open.Task;
 
         _updateAnswer = new TaskCompletionSource<bool>();
         UpdateTitle.Text = $"New version {version}";
-        UpdateBody.Text = $"This computer has version {currentVersion}. To install the new one the app closes, updates and opens again "
-                          + "by itself in about a minute. Scans saved on this computer are kept.";
+        UpdateBody.Text = $"This update is required. This computer has version {currentVersion}. To install the new one the app closes, "
+                          + "updates and opens again by itself in about a minute. Scans saved on this computer are kept.";
         UpdateNotes.Text = string.IsNullOrWhiteSpace(notes) ? "Bug fixes and improvements." : notes;
         UpdateAgree.IsChecked = false;
         UpdateOkButton.IsEnabled = false;
 
-        _updateDeadlineUtc = DateTime.UtcNow + autoApproveAfter;
+        _updateDeadlineUtc = deadlineUtc;
         _updateTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _updateTimer.Tick -= UpdateTimer_Tick;
         _updateTimer.Tick += UpdateTimer_Tick;
@@ -676,7 +676,7 @@ public partial class PopupHost : UserControl
     {
         var left = _updateDeadlineUtc - DateTime.UtcNow;
         if (left < TimeSpan.Zero) left = TimeSpan.Zero;
-        UpdateCountdown.Text = $"If nobody approves, it installs by itself in {(int)left.TotalMinutes}:{left.Seconds:00}.";
+        UpdateCountdown.Text = $"It cannot be skipped. If nobody presses OK, it installs by itself in {(int)left.TotalMinutes}:{left.Seconds:00}.";
     }
 
     private void UpdateTimer_Tick(object? sender, EventArgs e)
@@ -686,6 +686,12 @@ public partial class PopupHost : UserControl
     }
 
     private void UpdateAgree_Changed(object sender, RoutedEventArgs e) => UpdateOkButton.IsEnabled = UpdateAgree.IsChecked == true;
+
+    /// <summary>Accepts the waiting update without the tick, e.g. when someone tries to close the app.</summary>
+    public void ApproveUpdate()
+    {
+        if (IsUpdateOpen) FinishUpdate(false);
+    }
 
     private void UpdateOk_Click(object sender, RoutedEventArgs e)
     {

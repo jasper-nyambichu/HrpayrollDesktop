@@ -65,7 +65,9 @@ public class AttendanceEngine : BackgroundService
     // manual check-ins) merged with this PC's own scans, including any not sent yet. So someone who checked in on
     // Back Office PC 1 can go for lunch, a temporary check-out or check out on PC 2, and nothing is recorded twice.
     private static readonly TimeSpan BranchDayFreshFor = TimeSpan.FromMilliseconds(500); // only a refresh this recent is reused
-    private static readonly TimeSpan BranchDayScanWait = TimeSpan.FromMilliseconds(1500); // most a scan waits for the server
+    // Most a scan waits for the server's view of the branch's day (steps made on the other PCs). Long enough for a slow
+    // connection, so a person out on a break from another PC is recognised as returning; offline it returns at once.
+    private static readonly TimeSpan BranchDayScanWait = TimeSpan.FromSeconds(4);
     private DateTime _branchDayFetchedUtc = DateTime.MinValue;
     private readonly SemaphoreSlim _branchDayGate = new(1, 1);
 

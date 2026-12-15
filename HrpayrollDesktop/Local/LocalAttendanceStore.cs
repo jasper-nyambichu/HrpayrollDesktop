@@ -265,18 +265,60 @@ public class LocalAttendanceStore
         connection.Open();
 
         var command = connection.CreateCommand();
-        command.CommandText = """
+        var ids = SamePersonIds(connection, command, terminalUserId);
+        command.CommandText = $"""
             SELECT EventId, TerminalUserId, EventType, Timestamp, ExpectedBackUtc, Reason
             FROM attendance_log
-            WHERE TerminalUserId = $id AND Timestamp >= $start
+            WHERE TerminalUserId IN ({ids}) AND Timestamp >= $start
             ORDER BY Timestamp DESC
             LIMIT 1;
             """;
-        command.Parameters.AddWithValue("$id", terminalUserId);
         command.Parameters.AddWithValue("$start", DateTime.Today.ToUniversalTime().ToString("O"));
 
         using var reader = command.ExecuteReader();
         return reader.Read() ? ReadEntry(reader) : null;
+    }
+
+    /// <summary>
+    /// The reader ids that mean the same person as <paramref name="terminalUserId"/> on this PC: the id itself, every
+    /// id the employee list holds for that employee, and "emp-{employeeId}". So a step made on the branch's other PC
+    /// (which the server may report under another of the person's ids) is found when they scan here. Adds the ids as
+    /// parameters to <paramref name="command"/> and returns the parameter list for an IN (...) clause.
+    /// </summary>
+    private static string SamePersonIds(SqliteConnection connection, SqliteCommand command, string terminalUserId)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal) { terminalUserId };
+        long? employeeId = null;
+        using (var find = connection.CreateCommand())
+        {
+            find.CommandText = "SELECT EmployeeId FROM employee_directory WHERE TerminalUserId = $id LIMIT 1;";
+            find.Parameters.AddWithValue("$id", terminalUserId);
+            if (find.ExecuteScalar() is long found) employeeId = found;
+        }
+        if (employeeId is null && terminalUserId.StartsWith("emp-", StringComparison.Ordinal)
+            && long.TryParse(terminalUserId.AsSpan(4), out var parsed))
+        {
+            employeeId = parsed;
+        }
+        if (employeeId is { } emp)
+        {
+            ids.Add($"emp-{emp}");
+            using var all = connection.CreateCommand();
+            all.CommandText = "SELECT TerminalUserId FROM employee_directory WHERE EmployeeId = $emp;";
+            all.Parameters.AddWithValue("$emp", emp);
+            using var reader = all.ExecuteReader();
+            while (reader.Read()) ids.Add(reader.GetString(0));
+        }
+
+        var names = new List<string>();
+        var i = 0;
+        foreach (var id in ids)
+        {
+            var name = $"$pid{i++}";
+            command.Parameters.AddWithValue(name, id);
+            names.Add(name);
+        }
+        return string.Join(", ", names);
     }
 
     /// <summary>Whether this person has a scan of this kind today, for example lunch, which is once a day.</summary>
@@ -286,12 +328,12 @@ public class LocalAttendanceStore
         connection.Open();
 
         var command = connection.CreateCommand();
-        command.CommandText = """
+        var ids = SamePersonIds(connection, command, terminalUserId);
+        command.CommandText = $"""
             SELECT 1 FROM attendance_log
-            WHERE TerminalUserId = $id AND Timestamp >= $start AND EventType = $type
+            WHERE TerminalUserId IN ({ids}) AND Timestamp >= $start AND EventType = $type
             LIMIT 1;
             """;
-        command.Parameters.AddWithValue("$id", terminalUserId);
         command.Parameters.AddWithValue("$start", DateTime.Today.ToUniversalTime().ToString("O"));
         command.Parameters.AddWithValue("$type", eventType);
         return command.ExecuteScalar() is not null;
@@ -303,14 +345,14 @@ public class LocalAttendanceStore
         connection.Open();
 
         var command = connection.CreateCommand();
-        command.CommandText = """
+        var ids = SamePersonIds(connection, command, terminalUserId);
+        command.CommandText = $"""
             SELECT EventId, TerminalUserId, EventType, Timestamp, ExpectedBackUtc, Reason
             FROM attendance_log
-            WHERE TerminalUserId = $id AND Timestamp >= $start AND EventType = 'CLOCK_IN'
+            WHERE TerminalUserId IN ({ids}) AND Timestamp >= $start AND EventType = 'CLOCK_IN'
             ORDER BY Timestamp DESC
             LIMIT 1;
             """;
-        command.Parameters.AddWithValue("$id", terminalUserId);
         command.Parameters.AddWithValue("$start", DateTime.Today.ToUniversalTime().ToString("O"));
 
         using var reader = command.ExecuteReader();

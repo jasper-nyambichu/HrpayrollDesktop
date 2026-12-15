@@ -632,6 +632,76 @@ public partial class PopupHost : UserControl
     }
 
     // ===================================================================
+    //  A new version
+    // ===================================================================
+
+    private DispatcherTimer? _updateTimer;
+    private DateTime _updateDeadlineUtc;
+    private TaskCompletionSource<bool>? _updateAnswer;
+
+    /// <summary>True while the update card is waiting for the tick and OK.</summary>
+    public bool IsUpdateOpen => UpdateLayer.Visibility == Visibility.Visible;
+
+    /// <summary>
+    /// Tells the person at the PC that a new version will be installed. It cannot be declined: they tick that they
+    /// accept it and press OK. Nobody doing so within <paramref name="autoApproveAfter"/> approves it automatically.
+    /// The task completes true when OK was pressed, false when the time ran out.
+    /// </summary>
+    public Task<bool> ShowUpdateAsync(string version, string currentVersion, string notes, TimeSpan autoApproveAfter)
+    {
+        if (_updateAnswer is { Task.IsCompleted: false } open) return open.Task;
+
+        _updateAnswer = new TaskCompletionSource<bool>();
+        UpdateTitle.Text = $"New version {version}";
+        UpdateBody.Text = $"This computer has version {currentVersion}. To install the new one the app closes, updates and opens again "
+                          + "by itself in about a minute. Scans saved on this computer are kept.";
+        UpdateNotes.Text = string.IsNullOrWhiteSpace(notes) ? "Bug fixes and improvements." : notes;
+        UpdateAgree.IsChecked = false;
+        UpdateOkButton.IsEnabled = false;
+
+        _updateDeadlineUtc = DateTime.UtcNow + autoApproveAfter;
+        _updateTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _updateTimer.Tick -= UpdateTimer_Tick;
+        _updateTimer.Tick += UpdateTimer_Tick;
+        ShowUpdateCountdown();
+        _updateTimer.Start();
+
+        UpdateLayer.Visibility = Visibility.Visible;
+        Appear(UpdateCard);
+        Play(SystemSounds.Asterisk);
+        return _updateAnswer.Task;
+    }
+
+    private void ShowUpdateCountdown()
+    {
+        var left = _updateDeadlineUtc - DateTime.UtcNow;
+        if (left < TimeSpan.Zero) left = TimeSpan.Zero;
+        UpdateCountdown.Text = $"If nobody approves, it installs by itself in {(int)left.TotalMinutes}:{left.Seconds:00}.";
+    }
+
+    private void UpdateTimer_Tick(object? sender, EventArgs e)
+    {
+        if (DateTime.UtcNow >= _updateDeadlineUtc) FinishUpdate(false);
+        else ShowUpdateCountdown();
+    }
+
+    private void UpdateAgree_Changed(object sender, RoutedEventArgs e) => UpdateOkButton.IsEnabled = UpdateAgree.IsChecked == true;
+
+    private void UpdateOk_Click(object sender, RoutedEventArgs e)
+    {
+        if (UpdateAgree.IsChecked == true) FinishUpdate(true);
+    }
+
+    private void FinishUpdate(bool approved)
+    {
+        _updateTimer?.Stop();
+        UpdateLayer.Visibility = Visibility.Collapsed;
+        var answer = _updateAnswer;
+        _updateAnswer = null;
+        answer?.TrySetResult(approved);
+    }
+
+    // ===================================================================
     //  Helpers
     // ===================================================================
 

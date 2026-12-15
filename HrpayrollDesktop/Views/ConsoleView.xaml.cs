@@ -31,7 +31,18 @@ public partial class ConsoleView : UserControl
     private sealed record LogRow(int Number, string UserId, string EmployeeName, string EmployeeNumber, string Subtitle,
         string Initials, Brush AvatarBg, Brush AvatarFg, string ClockIn, string ClockOut, string Hours, string Status,
         Brush StatusBg, Brush StatusFg, string StatusKey, string Punches, DateTime? FirstKey, DateTime? LastKey,
-        string Breaks, Brush BreaksFg, bool OnBreak, int MinutesLate);
+        string Breaks, Brush BreaksFg, bool OnBreak, int MinutesLate, DayCells Cells, DateTime? ActivityKey);
+
+    // One lunch break or temporary check-out as the web's attendance table shows it: "12:00 → 12:30" and its pills.
+    private sealed record BreakLine(string Period, string Pill, Brush PillBg, Brush PillFg,
+        string Asked, Visibility AskedVisibility, string Reason, Visibility ReasonVisibility);
+
+    // The cells of the attendance table, the same columns as the web: check-in, lunch break, temporary check-out,
+    // check-out and hours. Someone with no scan that day shows one pill (Not yet in, Absent…) instead of times.
+    private sealed record DayCells(
+        Visibility RecordVisibility, Visibility AbsenceVisibility, string AbsenceText, Brush AbsenceBg, Brush AbsenceFg,
+        string CheckIn, IReadOnlyList<BreakLine> Lunch, Visibility LunchNone, IReadOnlyList<BreakLine> Temporary,
+        Visibility TemporaryNone, string CheckOut, Brush CheckOutFg, double CheckOutSize);
 
     private sealed record LiveCard(string Name, string Position, string Initials, Brush AvatarBg, Brush AvatarFg,
         string StatusText, Brush StatusBg, Brush StatusFg, string DateText);
@@ -486,7 +497,7 @@ public partial class ConsoleView : UserControl
     }
 
     // ===================================================================
-    //  Search (filters the time log)
+    //  Search (filters the attendance table)
     // ===================================================================
 
     private void HeaderSearchBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -496,7 +507,7 @@ public partial class ConsoleView : UserControl
 
         _search = HeaderSearchBox.Text.Trim();
 
-        // Searching from a page without a table jumps to the full time log.
+        // Searching from a page without a table jumps to the full attendance page.
         if (!string.IsNullOrEmpty(_search) && DashboardPage.Visibility != Visibility.Visible
             && AttendancePage.Visibility != Visibility.Visible)
             SelectPage("Attendance");
@@ -586,7 +597,7 @@ public partial class ConsoleView : UserControl
     }
 
     // ===================================================================
-    //  Time-log data (shared by dashboard + full page + export)
+    //  Attendance data (shared by dashboard + full page + export)
     // ===================================================================
 
     private static TimeSpan Worked(IReadOnlyList<AttendanceLogEntry> events, bool isToday)
@@ -790,19 +801,85 @@ public partial class ConsoleView : UserControl
             var breaksText = breaks.Count == 0 ? "—" : string.Join("\n", breaks.Select(DescribeBreak));
             var breaksFg = minutesLate > 0 ? RedFg : onBreak ? WarnFg : breaks.Count > 0 ? InkSoft : AbsFg;
 
+            // The latest thing this person did: a scan in or out, leaving for a break, or coming back.
+            var activity = ev.Select(x => (DateTime?)x.TimestampUtc)
+                .Concat(breaks.Select(b => (DateTime?)b.LeftUtc))
+                .Concat(breaks.Select(b => b.BackUtc))
+                .Where(t => t is not null)
+                .DefaultIfEmpty(null)
+                .Max();
+
             var (bg, fg) = AvatarColors(id);
             rows.Add(new LogRow(0, id, name, number, sub, Initials(name), bg, fg, clockIn, clockOut,
                 ev.Count == 0 ? "—" : FormatHours(Worked(ev, isToday)), status, sBg, sFg, key, punches,
                 ev.Count > 0 ? ev[0].TimestampUtc : null, ev.Count > 0 ? ev[^1].TimestampUtc : null,
-                breaksText, breaksFg, onBreak, minutesLate));
+                breaksText, breaksFg, onBreak, minutesLate,
+                Cells(ev, breaks, key, isToday), activity));
         }
 
-        // Reported first (by first clock-in), then everyone else A-Z.
+        // Whoever did something most recently is on top; everyone with nothing yet follows, A-Z.
         return rows
-            .OrderBy(r => r.FirstKey is null ? 1 : 0)
-            .ThenBy(r => r.FirstKey ?? DateTime.MaxValue)
+            .OrderBy(r => r.ActivityKey is null ? 1 : 0)
+            .ThenByDescending(r => r.ActivityKey ?? DateTime.MinValue)
             .ThenBy(r => r.EmployeeName, StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    private static string Hm(DateTime utc) => utc.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
+
+    private static string Span(TimeSpan t)
+    {
+        var minutes = Math.Max(0, (int)Math.Round(t.TotalMinutes));
+        return minutes >= 60 ? $"{minutes / 60}h {minutes % 60:00}m" : $"{minutes} min";
+    }
+
+    private static readonly Brush NeutralBg = Br("#F0F4F8"), NeutralFg = Br("#414751");
+    private static readonly Brush OffBg = Br("#E6F0F8"), OffFg = Br("#005592");
+
+    private static DayCells Cells(IReadOnlyList<AttendanceLogEntry> ev, IReadOnlyList<BreakInfo> breaks, string key, bool isToday)
+    {
+        if (ev.Count == 0)
+        {
+            var (text, abg, afg) = key switch
+            {
+                "NOENROLL" => ("Not enrolled", WarnBg, WarnFg),
+                _ when isToday => ("Not yet in", WarnBg, WarnFg),
+                _ => ("Absent", RedBg, RedFg),
+            };
+            return new DayCells(Visibility.Collapsed, Visibility.Visible, text, abg, afg, "—",
+                Array.Empty<BreakLine>(), Visibility.Collapsed, Array.Empty<BreakLine>(), Visibility.Collapsed, "—", AbsFg, 11);
+        }
+
+        string Period(BreakInfo b) => $"{Hm(b.LeftUtc)} → {(b.BackUtc is { } back ? Hm(back) : "…")}";
+        string Due(BreakInfo b) => b.DueUtc is { } due ? $"Out · due {Hm(due)}" : "Out";
+
+        var lunch = breaks.Where(b => b.IsLunch).Select(b =>
+        {
+            var (pill, pbg, pfg) = b.IsOut ? (Due(b), WarnBg, WarnFg)
+                : b.MinutesLate > 0 ? ($"{b.MinutesLate} min late", RedBg, RedFg)
+                : ("On time", InBg, InFg);
+            return new BreakLine(Period(b), pill, pbg, pfg, string.Empty, Visibility.Collapsed, string.Empty, Visibility.Collapsed);
+        }).ToList();
+
+        var temporary = breaks.Where(b => !b.IsLunch).Select(b =>
+        {
+            var asked = b.DueUtc is { } due ? $"{Span(due - b.LeftUtc)} asked" : string.Empty;
+            var (pill, pbg, pfg) = b.BackUtc is { } back ? ($"Back after {Span(back - b.LeftUtc)}", InBg, InFg) : (Due(b), WarnBg, WarnFg);
+            var reason = string.IsNullOrWhiteSpace(b.Reason) ? string.Empty : $"Reason: {b.Reason}";
+            return new BreakLine(Period(b), pill, pbg, pfg, asked, asked.Length > 0 ? Visibility.Visible : Visibility.Collapsed,
+                reason, reason.Length > 0 ? Visibility.Visible : Visibility.Collapsed);
+        }).ToList();
+
+        var firstIn = ev.FirstOrDefault(x => x.EventType == "CLOCK_IN");
+        var (checkOut, outFg, outSize) = ev[^1].EventType == "CLOCK_OUT" ? (Hm(ev[^1].TimestampUtc), InkSoft, 12.0)
+            : isToday ? ("Still at work", AbsFg, 11.0)
+            : ("No check-out", WarnFg, 11.0);
+
+        return new DayCells(Visibility.Visible, Visibility.Collapsed, string.Empty, NeutralBg, NeutralFg,
+            firstIn is null ? "—" : Hm(firstIn.TimestampUtc),
+            lunch, lunch.Count == 0 ? Visibility.Visible : Visibility.Collapsed,
+            temporary, temporary.Count == 0 ? Visibility.Visible : Visibility.Collapsed,
+            checkOut, outFg, outSize);
     }
 
     private static List<LogRow> ApplyFilter(IEnumerable<LogRow> rows, string filter, string search)
@@ -898,7 +975,7 @@ public partial class ConsoleView : UserControl
     {
         HeroAvatars.Children.Clear();
 
-        var inNow = _dashRows.Where(r => r.StatusKey == "IN").OrderByDescending(r => r.LastKey).ToList();
+        var inNow = _dashRows.Where(r => r.StatusKey == "IN").OrderByDescending(r => r.ActivityKey).ToList();
         if (inNow.Count == 0)
             HeroAvatars.Children.Add(new TextBlock
             {
@@ -940,8 +1017,8 @@ public partial class ConsoleView : UserControl
 
     private void RefreshLiveCards()
     {
-        var cards = _dashRows.Where(r => r.LastKey is not null && r.StatusKey is "IN" or "OUT")
-            .OrderByDescending(r => r.LastKey).Take(5)
+        var cards = _dashRows.Where(r => r.ActivityKey is not null && r.StatusKey is "IN" or "OUT")
+            .OrderByDescending(r => r.ActivityKey).Take(5)
             .Select(r =>
             {
                 var isIn = r.StatusKey == "IN";
@@ -1213,7 +1290,7 @@ public partial class ConsoleView : UserControl
     }
 
     // ===================================================================
-    //  Full time-log page (date navigation + filter + export)
+    //  Full attendance page (date navigation + filter + export)
     // ===================================================================
 
     private void PageFilter_Checked(object sender, RoutedEventArgs e)
@@ -1294,7 +1371,7 @@ public partial class ConsoleView : UserControl
 
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "Export time log",
+            Title = "Export attendance",
             Filter = "CSV file (*.csv)|*.csv",
             FileName = $"attendance-{day:yyyy-MM-dd}.csv"
         };
@@ -1303,10 +1380,15 @@ public partial class ConsoleView : UserControl
         static string Q(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
 
         var sb = new StringBuilder();
-        sb.AppendLine("Employee,Employee No,Date,Clock in,Clock out,Hours,Breaks,Status");
+        static string Lines(IEnumerable<BreakLine> items) => string.Join("; ", items.Select(b =>
+            string.Join(" ", new[] { b.Period, b.Asked, b.Pill, b.Reason }.Where(x => !string.IsNullOrWhiteSpace(x)))));
+
+        sb.AppendLine("Employee,Employee No,Date,Check-in,Lunch break,Temporary check-out,Check-out,Hours,Status");
         foreach (var r in rows)
             sb.AppendLine(string.Join(",", Q(r.EmployeeName), Q(r.EmployeeNumber), Q(day.ToString("yyyy-MM-dd")),
-                Q(r.ClockIn), Q(r.ClockOut), Q(r.Hours), Q(r.Breaks.Replace("\n", "; ")), Q(r.Status)));
+                Q(r.Cells.CheckIn), Q(Lines(r.Cells.Lunch)), Q(Lines(r.Cells.Temporary)),
+                Q(r.Cells.RecordVisibility == Visibility.Visible ? r.Cells.CheckOut : "—"), Q(r.Hours),
+                Q(r.Cells.AbsenceVisibility == Visibility.Visible ? r.Cells.AbsenceText : r.Status)));
 
         try
         {

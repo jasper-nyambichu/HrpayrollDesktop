@@ -176,12 +176,18 @@ public partial class ShellWindow : Window
 
     private DispatcherTimer _updateTimer = null!;
     private bool _offeringUpdate;
-    private static readonly TimeSpan UpdateCheckEvery = TimeSpan.FromHours(3);
-    private static readonly TimeSpan UpdateLater = TimeSpan.FromHours(4);
+    private static readonly TimeSpan UpdateCheckEvery = TimeSpan.FromHours(1);
+    private static readonly TimeSpan UpdateAutoApprove = TimeSpan.FromMinutes(15);
 
-    // A newer version has been published: ask the person at the PC whether to install it now. Only on the attendance
-    // screen with nothing else open, so it never interrupts a scan or someone signed in. "Later" asks again in a few
-    // hours; an unattended PC still installs it by itself overnight.
+    // Something that must not be cut off by the app closing: a person choosing at the reader, a fingerprint being
+    // enrolled, damages or a manual check-in being saved.
+    private bool BusyForUpdate => Popups.IsChoosing
+        || (ManagerConsole.Visibility == Visibility.Visible && ManagerConsole.IsBusy)
+        || (ManualCheckIn.Visibility == Visibility.Visible && ManualCheckIn.IsBusy);
+
+    // A newer version has been published. It cannot be declined: the person at the PC ticks that they accept it and
+    // presses OK, and if nobody does within 15 minutes it is approved automatically. The app then closes, the updater
+    // installs the new version and opens the app again. Scans can go on while the card waits.
     private async Task OfferUpdateAsync()
     {
         if (_offeringUpdate) return;
@@ -193,29 +199,26 @@ public partial class ShellWindow : Window
             var update = await Config.UpdateChecker.CheckAsync(CancellationToken.None);
             if (update is null) return;
 
-            if (!KioskShowing || Popups.IsChoosing || ManagerConsole.Visibility == Visibility.Visible || ManualCheckIn.Visibility == Visibility.Visible)
+            if (Popups.IsChoosing)
             {
-                next = TimeSpan.FromMinutes(5);   // busy: ask again shortly
+                next = TimeSpan.FromMinutes(1);   // someone is at the reader: show it once they are done
                 return;
             }
 
-            var notes = string.IsNullOrWhiteSpace(update.Notes) ? "" : $"\n\nWhat's new:\n{Shorten(update.Notes, 600)}";
-            var yes = await Popups.ConfirmAsync(
-                $"Update available: version {update.Version}",
-                $"You have version {Config.UpdateChecker.Current}. Updating takes about a minute: the app closes, installs the new version and opens again by itself. Scans saved on this computer are kept.{notes}",
-                "Update now");
-            if (!yes)
-            {
-                next = UpdateLater;
-                return;
-            }
+            var approved = await Popups.ShowUpdateAsync(update.Version.ToString(), Config.UpdateChecker.Current.ToString(),
+                Shorten(update.Notes, 900), UpdateAutoApprove);
+
+            // Approved (by OK or by time). Let anything in progress finish first, for at most 10 minutes more.
+            var waitUntil = DateTime.UtcNow.AddMinutes(10);
+            while (BusyForUpdate && DateTime.UtcNow < waitUntil) await Task.Delay(TimeSpan.FromSeconds(3));
 
             if (Config.UpdateChecker.RequestUpdateNow())
             {
-                Popups.ShowMessage(PopupKind.Info, "Updating…",
+                Popups.ShowMessage(PopupKind.Info, approved ? "Updating…" : "Updating automatically…",
                     $"Installing version {update.Version}. The app closes now and opens again by itself in about a minute.",
                     autoCloseSeconds: 4);
                 await Task.Delay(TimeSpan.FromSeconds(4));
+                _allowExit = true;
                 Application.Current.Shutdown();
             }
             else
@@ -223,7 +226,7 @@ public partial class ShellWindow : Window
                 Popups.ShowMessage(PopupKind.Info, "The update is on its way",
                     $"Version {update.Version} installs by itself within the hour, while nobody is using the app, and then opens again.",
                     autoCloseSeconds: 8);
-                next = UpdateLater;
+                next = TimeSpan.FromMinutes(30);
             }
         }
         finally
@@ -637,7 +640,7 @@ public partial class ShellWindow : Window
             }
 
             var latest = log.GroupBy(l => l.TerminalUserId).Select(g => g.OrderBy(x => x.TimestampUtc).Last()).ToList();
-            var atWork = latest.Where(x => x.EventType is "CLOCK_IN" or "BREAK_RETURN").ToList();
+            var atWork = latest.Where(x => x.EventType is "CLOCK_IN" or "BREAK_RETURN").OrderByDescending(x => x.TimestampUtc).ToList();
 
             Kiosk.SetToday(
                 log.AsEnumerable().Reverse().Take(4).Select(Row).ToList(),

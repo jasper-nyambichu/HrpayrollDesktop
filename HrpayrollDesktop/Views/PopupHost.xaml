@@ -214,6 +214,75 @@
             </local:ShadowBorder>
         </Grid>
 
+        <!-- ===== A new version: cannot be declined. Above the Back Office dialogs, below the reader, so scans go on ===== -->
+        <Grid x:Name="UpdateLayer" Visibility="Collapsed" Background="#73162B40">
+            <local:ShadowBorder x:Name="UpdateCard" Style="{StaticResource PopupCard}" Width="500">
+                <local:ShadowBorder.RenderTransform><ScaleTransform/></local:ShadowBorder.RenderTransform>
+                <StackPanel>
+                    <Grid Width="84" Height="84" HorizontalAlignment="Center">
+                        <Ellipse Fill="{StaticResource BlueSoftBrush}"/>
+                        <Ellipse Width="54" Height="54" Fill="{StaticResource BlueBrush}"/>
+                        <TextBlock Text="&#xE923;" Style="{StaticResource Icon}" FontSize="28" Foreground="White" HorizontalAlignment="Center"/>
+                    </Grid>
+                    <TextBlock x:Name="UpdateTitle" Style="{StaticResource PageTitle}" FontSize="18" HorizontalAlignment="Center" TextAlignment="Center"
+                               TextWrapping="Wrap" Margin="0,16,0,0"/>
+                    <TextBlock x:Name="UpdateBody" FontSize="12" LineHeight="18" Foreground="{StaticResource InkSoftBrush}" TextAlignment="Center"
+                               TextWrapping="Wrap" Margin="0,8,0,14"/>
+
+                    <Border x:Name="UpdateNotesBox" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                            CornerRadius="12" Padding="14,10" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="WHAT'S NEW" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6"/>
+                            <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <TextBlock x:Name="UpdateNotes" FontSize="12" LineHeight="18" Foreground="{StaticResource InkBrush}" TextWrapping="Wrap"/>
+                            </ScrollViewer>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- The checklist: OK only works once it is ticked -->
+                    <CheckBox x:Name="UpdateAgree" Cursor="Hand" Checked="UpdateAgree_Changed" Unchecked="UpdateAgree_Changed">
+                        <CheckBox.Template>
+                            <ControlTemplate TargetType="CheckBox">
+                                <Border x:Name="Row" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1.5"
+                                        CornerRadius="12" Padding="12,11">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border x:Name="Box" Width="22" Height="22" CornerRadius="6" BorderThickness="2" BorderBrush="{StaticResource OutlineBrush}"
+                                                Background="White" VerticalAlignment="Top">
+                                            <TextBlock x:Name="Tick" Text="&#xE5CA;" Style="{StaticResource Icon}" FontSize="16" Foreground="White"
+                                                       HorizontalAlignment="Center" Visibility="Collapsed"/>
+                                        </Border>
+                                        <TextBlock Grid.Column="1" Margin="12,1,0,0" FontSize="12" LineHeight="18" TextWrapping="Wrap" Foreground="{StaticResource InkBrush}"
+                                                   Text="I have read what is new in this version and I accept it. Install it now."/>
+                                    </Grid>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="Box" Property="Background" Value="{StaticResource BlueBrush}"/>
+                                        <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource BlueBrush}"/>
+                                        <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                                        <Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource BlueBrush}"/>
+                                        <Setter TargetName="Row" Property="Background" Value="{StaticResource BlueSoftBrush}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource BlueBrush}"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </CheckBox.Template>
+                    </CheckBox>
+
+                    <Button x:Name="UpdateOkButton" Style="{StaticResource PrimaryBtn}" Padding="0,12" Margin="0,14,0,0" IsEnabled="False"
+                            Content="OK, update now" Click="UpdateOk_Click"/>
+                    <TextBlock x:Name="UpdateCountdown" Style="{StaticResource Sub}" HorizontalAlignment="Center" TextAlignment="Center"
+                               TextWrapping="Wrap" Margin="0,10,0,0"/>
+                </StackPanel>
+            </local:ShadowBorder>
+        </Grid>
+
         <!-- ===== What happens at the reader ===== -->
         <Grid x:Name="ScanLayer" Visibility="Collapsed" Background="#73162B40">
 

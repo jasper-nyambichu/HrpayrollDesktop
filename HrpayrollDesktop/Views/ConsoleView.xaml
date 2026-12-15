@@ -27,65 +27,100 @@
             </Grid>
         </DataTemplate>
 
-        <!-- Time-log table -->
+        <!-- Attendance table: the same columns as the web's attendance list -->
+        <Style x:Key="DayPill" TargetType="Border">
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="7,2"/>
+            <Setter Property="Margin" Value="0,2,6,2"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
+        <DataTemplate x:Key="BreakLineTemplate">
+            <StackPanel Margin="0,0,0,4">
+                <WrapPanel>
+                    <TextBlock Text="{Binding Period}" FontSize="11" FontWeight="Medium" Foreground="{StaticResource InkBrush}" VerticalAlignment="Center" Margin="0,2,8,2"/>
+                    <Border Style="{StaticResource DayPill}" Background="#F0F4F8" Visibility="{Binding AskedVisibility}">
+                        <TextBlock Text="{Binding Asked}" FontSize="10" FontWeight="Medium" Foreground="#414751"/>
+                    </Border>
+                    <Border Style="{StaticResource DayPill}" Background="{Binding PillBg}">
+                        <TextBlock Text="{Binding Pill}" FontSize="10" FontWeight="Medium" Foreground="{Binding PillFg}"/>
+                    </Border>
+                </WrapPanel>
+                <TextBlock Text="{Binding Reason}" Visibility="{Binding ReasonVisibility}" FontSize="10" Foreground="{StaticResource InkSoftBrush}" TextWrapping="Wrap"/>
+            </StackPanel>
+        </DataTemplate>
+
         <DataTemplate x:Key="LogHeaderTemplate">
             <Border Background="{StaticResource SurfaceLowBrush}" CornerRadius="10" Padding="12,9" Margin="0,12,0,4">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="30"/>
                         <ColumnDefinition Width="*" MinWidth="150"/>
-                        <ColumnDefinition Width="78"/>
-                        <ColumnDefinition Width="78"/>
+                        <ColumnDefinition Width="64"/>
+                        <ColumnDefinition Width="1.25*" MinWidth="130"/>
+                        <ColumnDefinition Width="1.75*" MinWidth="170"/>
+                        <ColumnDefinition Width="86"/>
                         <ColumnDefinition Width="62"/>
-                        <ColumnDefinition Width="2*" MinWidth="150"/>
-                        <ColumnDefinition Width="104"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="#" Style="{StaticResource TableHead}"/>
-                    <TextBlock Grid.Column="1" Text="EMPLOYEE" Style="{StaticResource TableHead}"/>
-                    <TextBlock Grid.Column="2" Text="CLOCK IN" Style="{StaticResource TableHead}"/>
-                    <TextBlock Grid.Column="3" Text="CLOCK OUT" Style="{StaticResource TableHead}"/>
-                    <TextBlock Grid.Column="4" Text="HOURS" Style="{StaticResource TableHead}"/>
-                    <TextBlock Grid.Column="5" Text="BREAKS" Style="{StaticResource TableHead}"/>
-                    <TextBlock Grid.Column="6" Text="STATUS" Style="{StaticResource TableHead}"/>
+                    <TextBlock Text="EMPLOYEE" Style="{StaticResource TableHead}"/>
+                    <TextBlock Grid.Column="1" Text="CHECK-IN" Style="{StaticResource TableHead}"/>
+                    <TextBlock Grid.Column="2" Text="LUNCH BREAK" Style="{StaticResource TableHead}"/>
+                    <TextBlock Grid.Column="3" Text="TEMPORARY CHECK-OUT" Style="{StaticResource TableHead}"/>
+                    <TextBlock Grid.Column="4" Text="CHECK-OUT" Style="{StaticResource TableHead}"/>
+                    <TextBlock Grid.Column="5" Text="HOURS" Style="{StaticResource TableHead}" HorizontalAlignment="Right"/>
                 </Grid>
             </Border>
         </DataTemplate>
 
         <DataTemplate x:Key="LogRowTemplate">
-            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,9" Background="Transparent" ToolTip="{Binding Punches}">
+            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,10" Background="Transparent">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="30"/>
                         <ColumnDefinition Width="*" MinWidth="150"/>
-                        <ColumnDefinition Width="78"/>
-                        <ColumnDefinition Width="78"/>
+                        <ColumnDefinition Width="64"/>
+                        <ColumnDefinition Width="1.25*" MinWidth="130"/>
+                        <ColumnDefinition Width="1.75*" MinWidth="170"/>
+                        <ColumnDefinition Width="86"/>
                         <ColumnDefinition Width="62"/>
-                        <ColumnDefinition Width="2*" MinWidth="150"/>
-                        <ColumnDefinition Width="104"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding Number}" FontSize="11" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
-                    <Grid Grid.Column="1" VerticalAlignment="Center">
+                    <Grid VerticalAlignment="Top">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Border Width="30" Height="30" CornerRadius="15" Background="{Binding AvatarBg}">
+                        <Border Width="32" Height="32" CornerRadius="16" Background="{Binding AvatarBg}">
                             <TextBlock Text="{Binding Initials}" Foreground="{Binding AvatarFg}" FontSize="10" FontWeight="SemiBold"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
-                        <StackPanel Grid.Column="1" Margin="9,0,6,0" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding EmployeeName}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" TextTrimming="CharacterEllipsis"/>
+                        <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding EmployeeName}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" TextTrimming="CharacterEllipsis"/>
                             <TextBlock Text="{Binding Subtitle}" FontSize="10" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </Grid>
-                    <TextBlock Grid.Column="2" Text="{Binding ClockIn}" FontSize="11" FontWeight="Medium" Foreground="{StaticResource InkBrush}" VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="3" Text="{Binding ClockOut}" FontSize="11" FontWeight="Medium" Foreground="{StaticResource InkBrush}" VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="4" Text="{Binding Hours}" FontSize="11" Foreground="{StaticResource InkBrush}" VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="5" Text="{Binding Breaks}" FontSize="10" LineHeight="15" Foreground="{Binding BreaksFg}" FontWeight="Medium"
-                               TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <Border Grid.Column="6" CornerRadius="10" Padding="9,3" Background="{Binding StatusBg}" HorizontalAlignment="Left" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Status}" Foreground="{Binding StatusFg}" FontSize="9" FontWeight="SemiBold"/>
+
+                    <!-- No scan that day: one pill, dashes elsewhere -->
+                    <Border Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource DayPill}" HorizontalAlignment="Left" Margin="0,6,0,0" VerticalAlignment="Top"
+                            CornerRadius="10" Padding="9,3" Background="{Binding Cells.AbsenceBg}" Visibility="{Binding Cells.AbsenceVisibility}">
+                        <TextBlock Text="{Binding Cells.AbsenceText}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding Cells.AbsenceFg}"/>
                     </Border>
+                    <TextBlock Grid.Column="3" Text="—" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" Visibility="{Binding Cells.AbsenceVisibility}"/>
+                    <TextBlock Grid.Column="4" Text="—" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" Visibility="{Binding Cells.AbsenceVisibility}"/>
+                    <TextBlock Grid.Column="5" Text="—" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" HorizontalAlignment="Right" Visibility="{Binding Cells.AbsenceVisibility}"/>
+
+                    <!-- The day's events -->
+                    <TextBlock Grid.Column="1" Text="{Binding Cells.CheckIn}" FontSize="12" FontWeight="Medium" Foreground="{StaticResource InkBrush}"
+                               Margin="0,8,0,0" VerticalAlignment="Top" Visibility="{Binding Cells.RecordVisibility}"/>
+                    <StackPanel Grid.Column="2" Margin="0,4,8,0" VerticalAlignment="Top" Visibility="{Binding Cells.RecordVisibility}">
+                        <TextBlock Text="—" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" Visibility="{Binding Cells.LunchNone}"/>
+                        <ItemsControl ItemsSource="{Binding Cells.Lunch}" ItemTemplate="{StaticResource BreakLineTemplate}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="3" Margin="0,4,8,0" VerticalAlignment="Top" Visibility="{Binding Cells.RecordVisibility}">
+                        <TextBlock Text="—" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" Visibility="{Binding Cells.TemporaryNone}"/>
+                        <ItemsControl ItemsSource="{Binding Cells.Temporary}" ItemTemplate="{StaticResource BreakLineTemplate}"/>
+                    </StackPanel>
+                    <TextBlock Grid.Column="4" Text="{Binding Cells.CheckOut}" FontSize="{Binding Cells.CheckOutSize}" FontWeight="Medium"
+                               Foreground="{Binding Cells.CheckOutFg}" Margin="0,8,0,0" VerticalAlignment="Top" Visibility="{Binding Cells.RecordVisibility}"/>
+                    <TextBlock Grid.Column="5" Text="{Binding Hours}" FontSize="12" Foreground="{StaticResource InkBrush}" HorizontalAlignment="Right"
+                               Margin="0,8,0,0" VerticalAlignment="Top" Visibility="{Binding Cells.RecordVisibility}"/>
                 </Grid>
             </Border>
         </DataTemplate>
@@ -151,7 +186,7 @@
                         <ToggleButton x:Name="NavAttendance" Tag="Attendance" Style="{StaticResource NavBtn}" Click="Nav_Click">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE8B5;" Style="{StaticResource Icon}"/>
-                                <TextBlock x:Name="NavAttendanceLabel" Text="Time log" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="NavAttendanceLabel" Text="Attendance" Margin="10,0,0,0" VerticalAlignment="Center"/>
                             </StackPanel>
                         </ToggleButton>
                         <ToggleButton x:Name="NavEnroll" Tag="Enroll" Style="{StaticResource NavBtn}" Click="Nav_Click">
@@ -323,13 +358,13 @@
                                         </local:ShadowBorder>
                                     </Grid>
 
-                                    <!-- Time log (today) -->
+                                    <!-- Attendance (today) -->
                                     <local:ShadowBorder x:Name="TableCard" Style="{StaticResource Card}">
                                         <StackPanel>
                                             <Grid>
                                                 <StackPanel>
-                                                    <TextBlock Text="Time log" Style="{StaticResource SectionTitle}"/>
-                                                    <TextBlock Text="Who reported today, their breaks, and when they left" Style="{StaticResource Sub}" Margin="0,1,0,0"/>
+                                                    <TextBlock Text="Attendance today" Style="{StaticResource SectionTitle}"/>
+                                                    <TextBlock Text="Check-in, lunch break, temporary check-out and check-out. Latest activity first." Style="{StaticResource Sub}" Margin="0,1,0,0"/>
                                                 </StackPanel>
                                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
                                                     <Button Style="{StaticResource GhostBtn}" Content="See all" Click="ViewAll_Click" Margin="0,0,8,0"/>
@@ -478,7 +513,7 @@
                             </Grid>
                         </Grid>
 
-                        <!-- ============ TIME LOG (full page) ============ -->
+                        <!-- ============ ATTENDANCE (full page) ============ -->
                         <StackPanel x:Name="AttendancePage" Visibility="Collapsed">
                             <local:ShadowBorder Style="{StaticResource Card}">
                                 <StackPanel>
@@ -488,7 +523,7 @@
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <StackPanel>
-                                            <TextBlock Text="Time log" Style="{StaticResource PageTitle}"/>
+                                            <TextBlock Text="Attendance" Style="{StaticResource PageTitle}"/>
                                             <TextBlock x:Name="PageSummaryText" Style="{StaticResource Sub}" Margin="0,3,0,0" TextWrapping="Wrap"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
@@ -703,8 +738,8 @@
                                         <Run Text="No login is needed. The first scan of the day clocks an employee in. The next scan asks where they are going: a lunch break, a temporary check-out, or home for the day. Scanning again brings them back from a break."/><LineBreak/><LineBreak/>
                                         <Run FontWeight="SemiBold" Text="Lunch breaks and temporary check-outs"/><LineBreak/>
                                         <Run Text="Lunch allows 30 minutes, and coming back later is recorded as late. A temporary check-out records the reason and the minutes the employee typed, and is never counted as late. With no internet, scans are saved on this PC and sent when it is back; the home screen's Sync status shows anything the server refused, and why."/><LineBreak/><LineBreak/>
-                                        <Run FontWeight="SemiBold" Text="Reading the Time log"/><LineBreak/>
-                                        <Run Text="Every employee on the branch is listed. IN = at work, AT LUNCH or OUT TEMPORARILY = on a break, OUT = finished, NOT IN YET = has not reported, NOT ENROLLED = no fingerprint yet. The Breaks column shows lateness and reasons. Hover a row to see every scan."/><LineBreak/><LineBreak/>
+                                        <Run FontWeight="SemiBold" Text="Reading Attendance"/><LineBreak/>
+                                        <Run Text="Every employee on the branch is listed, the same way as on the website: check-in, lunch break (on time, minutes late, or out and when due), temporary check-out (minutes asked, reason, and when they came back), check-out and hours. Whoever did something most recently is at the top. Someone with no scan shows Not yet in, Not enrolled or Absent."/><LineBreak/><LineBreak/>
                                         <Run FontWeight="SemiBold" Text="Enrolling someone"/><LineBreak/>
                                         <Run Text="Open Enroll employee, search and pick the person, press Enroll fingerprint and have them place their finger on the reader."/><LineBreak/><LineBreak/>
                                         <Run FontWeight="SemiBold" Text="Back to the attendance screen"/><LineBreak/>
